@@ -8,7 +8,14 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import org.json.JSONException;
+
+import java.io.IOException;
+
 public class MainActivity extends AppCompatActivity {
+
+    public MainActivity() throws IOException, JSONException {
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -21,4 +28,7 @@ public class MainActivity extends AppCompatActivity {
             return insets;
         });
     }
+
+
+    Reddit reddit = new Reddit();
 }
