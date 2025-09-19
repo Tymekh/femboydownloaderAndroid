@@ -28,6 +28,8 @@ public class Reddit {
             "FemboyFitness", "teenfemboy", "femboy_thighs_", "fempark",
             "GothFemboy", "FemboyStyle", "StraightFemboys", "FemboyNation",
             "MildFemboys");
+    ArrayList<JSONObject> imagePosts = new ArrayList<>();
+    Boolean ready = false;
 
     ExecutorService executorService = Executors.newSingleThreadExecutor();
     public Reddit() throws IOException, JSONException {
@@ -49,12 +51,11 @@ public class Reddit {
             return null;
         }).thenRun(() -> {
             executorService.shutdown();
+            ready = true;
            Log.i(TAG, "future closed");
         });
 
         future.join();
-
-        ArrayList<JSONObject> imagePosts = new ArrayList<>();
 
         JSONObject jsonObject = new JSONObject(jsonString.get());
         JSONArray children = jsonObject.getJSONObject("data").getJSONArray("children");
@@ -71,6 +72,13 @@ public class Reddit {
                 }
             }
         }
+    }
+
+    public ArrayList<JSONObject> getImagePosts() {
+        if(ready){
+            return imagePosts;
+        }
+        return null;
     }
 }
 
