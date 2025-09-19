@@ -15,6 +15,8 @@ import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -24,16 +26,73 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public class Reddit {
     String TAG = "tyhmchan";
-    Set<String> redditList = Set.of("femboy", "FemboyFashion", "femboymemes","Femboy_Hispanos",
+    List<String> redditList = List.of("femboy", "FemboyFashion", "femboymemes", "Femboy_Hispanos",
             "FemboyFitness", "teenfemboy", "femboy_thighs_", "fempark",
             "GothFemboy", "FemboyStyle", "StraightFemboys", "FemboyNation",
             "MildFemboys");
+    String url;
+    String selectedReddit;
     ArrayList<JSONObject> imagePosts = new ArrayList<>();
     Boolean ready = false;
 
     ExecutorService executorService = Executors.newSingleThreadExecutor();
     public Reddit() throws IOException, JSONException {
-        String url = "https://www.reddit.com/r/femboymemes/hot.json?limit=50";
+
+    }
+
+    private ArrayList<JSONObject> getImagePosts(JSONObject jsonObject) throws JSONException {
+        ArrayList<JSONObject> imagePosts = new ArrayList<>();
+
+        JSONArray children = jsonObject.getJSONObject("data").getJSONArray("children");
+
+        // Collect posts that have "url"
+        for (int i = 0; i < children.length(); i++) {
+            JSONObject postData = children.getJSONObject(i).getJSONObject("data");
+
+            if (postData.has("url")) {
+                String imageUrl = postData.getString("url");
+                if (imageUrl.endsWith("jpg") || imageUrl.endsWith("png") || imageUrl.endsWith("jpeg")) {
+                    Log.i(TAG, "Reddit: " + imageUrl);
+                    imagePosts.add(postData);
+                }
+            }
+        }
+        return imagePosts;
+    }
+
+    public ArrayList<JSONObject> getImagePosts() {
+        if(ready){
+            return imagePosts;
+        }
+        return null;
+    }
+
+    public JSONObject getRandomImagePost() throws JSONException {
+        setRandomReddit();
+        url = getRedditUrl(selectedReddit);
+
+        JSONObject jsonObject = fetchUrl(url);
+
+        imagePosts = getImagePosts(jsonObject);
+
+        if(ready){
+            int random = new Random().nextInt(imagePosts.size()-1);
+            return imagePosts.get(random);
+        }
+        return null;
+    }
+
+    public String  getRedditUrl(String reddit){
+        return "https://www.reddit.com/r/"+ reddit +"/hot.json?limit=50";
+    }
+
+    public void setRandomReddit(){
+        int random = new Random().nextInt(redditList.size()-1);
+        selectedReddit = redditList.get(random);
+    }
+
+    private JSONObject fetchUrl(String url) throws JSONException {
+        ready = false;
         CompletableFuture<String > future = CompletableFuture.supplyAsync(() -> {
             try {
                 return  new FetchCallable(url).call();
@@ -52,33 +111,15 @@ public class Reddit {
         }).thenRun(() -> {
             executorService.shutdown();
             ready = true;
-           Log.i(TAG, "future closed");
+            Log.i(TAG, "future closed");
         });
 
         future.join();
-
-        JSONObject jsonObject = new JSONObject(jsonString.get());
-        JSONArray children = jsonObject.getJSONObject("data").getJSONArray("children");
-
-        // Collect posts that have "url"
-        for (int i = 0; i < children.length(); i++) {
-            JSONObject postData = children.getJSONObject(i).getJSONObject("data");
-
-            if (postData.has("url")) {
-                String imageUrl = postData.getString("url");
-                if (imageUrl.endsWith("jpg") || imageUrl.endsWith("png") || imageUrl.endsWith("jpeg")) {
-                    Log.i(TAG, "Reddit: " + imageUrl);
-                    imagePosts.add(postData);
-                }
-            }
-        }
+        return new JSONObject(jsonString.get());
     }
 
-    public ArrayList<JSONObject> getImagePosts() {
-        if(ready){
-            return imagePosts;
-        }
-        return null;
+    public String getSelectedReddit() {
+        return selectedReddit;
     }
 }
 

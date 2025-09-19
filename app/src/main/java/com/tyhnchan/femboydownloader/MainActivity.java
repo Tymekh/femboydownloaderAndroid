@@ -2,6 +2,8 @@ package com.tyhnchan.femboydownloader;
 
 import android.os.Bundle;
 import android.util.Log;
+import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.activity.EdgeToEdge;
@@ -9,6 +11,8 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+
+import com.squareup.picasso.Picasso;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -19,9 +23,16 @@ import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import javax.security.auth.login.LoginException;
+
 public class MainActivity extends AppCompatActivity {
 
     String TAG = "tyhmchan";
+    TextView currentReddit;
+    TextView link;
+    ImageView imageView;
+    Button button;
+    Reddit reddit;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -34,28 +45,34 @@ public class MainActivity extends AppCompatActivity {
             return insets;
         });
 
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        TextView textView = findViewById(R.id.text_view);
+        currentReddit = findViewById(R.id.current_reddit);
+        imageView = findViewById(R.id.image_view);
+        button = findViewById(R.id.button);
+        link = findViewById(R.id.link);
 
-        executor.submit(() -> {
-            try {
-                Reddit reddit = new Reddit(); // fetch & parse in background
-                ArrayList<JSONObject> tab = reddit.getImagePosts();
+        try {
+            reddit = new Reddit();
+        } catch (IOException | JSONException e) {
+            throw new RuntimeException(e);
+        }
 
-                // Build a string of URLs
-                StringBuilder sb = new StringBuilder();
-                for (JSONObject post : tab) {
-                    sb.append(post.getString("url")).append("\n");
+        button.setOnClickListener((view) -> {
+            runOnUiThread(() -> {
+                Log.i(TAG, "Clicked 'Get'");
+                try{
+                    reddit.setRandomReddit();
+                    JSONObject object = reddit.getRandomImagePost();
+                    Picasso.get()
+                            .load(object.getString("url"))
+                            .into(imageView);
+                    currentReddit.setText(reddit.getSelectedReddit());
+                    link.setText(object.getString("url"));
+
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
                 }
-
-                // Update TextView on main thread
-                runOnUiThread(() -> textView.setText(sb.toString()));
-
-            } catch (IOException | JSONException e) {
-                Log.e(TAG, "Error fetching Reddit", e);
-            }
+            });
         });
-
 
     }
 }
