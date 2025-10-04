@@ -52,7 +52,7 @@ public class MainActivity extends AppCompatActivity {
 
         try {
             reddit = new Reddit();
-        } catch (IOException | JSONException e) {
+        } catch (IOException | JSONException | InterruptedException e) {
             throw new RuntimeException(e);
         }
 
@@ -61,15 +61,16 @@ public class MainActivity extends AppCompatActivity {
                 Log.i(TAG, "Clicked 'Get'");
                 try{
                     reddit.setRandomReddit();
-                    JSONObject object = reddit.getRandomImagePost();
+                    Post object = reddit.getPost();
+                    Log.i(TAG, "Reddit: "+object.getUrl());
                     Picasso.get()
-                            .load(object.getString("url"))
+                            .load(object.getUrl())
                             .into(imageView);
                     currentReddit.setText(reddit.getSelectedReddit());
-                    link.setText(object.getString("url"));
+                    link.setText(object.getUrl());
 
                 } catch (Exception e) {
-                    throw new RuntimeException(e);
+                    Log.e(TAG, "Clicked - Error ", e);
                 }
             });
         });

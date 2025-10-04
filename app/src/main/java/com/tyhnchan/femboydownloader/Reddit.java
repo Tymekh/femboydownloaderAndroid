@@ -2,6 +2,8 @@ package com.tyhnchan.femboydownloader;
 
 import android.util.Log;
 
+import com.squareup.picasso.Picasso;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -15,9 +17,11 @@ import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedList;
 import java.util.List;
+import java.util.Queue;
 import java.util.Random;
-import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -30,18 +34,32 @@ public class Reddit {
             "FemboyFitness", "teenfemboy", "femboy_thighs_", "fempark",
             "GothFemboy", "FemboyStyle", "StraightFemboys", "FemboyNation",
             "MildFemboys");
+
+    HashMap<String, JSONObject> loadedJsons = new HashMap<>();
     String url;
     String selectedReddit;
-    ArrayList<JSONObject> imagePosts = new ArrayList<>();
-    Boolean ready = false;
-
+    ArrayList<Post> imagePosts = new ArrayList<>();
     ExecutorService executorService = Executors.newSingleThreadExecutor();
-    public Reddit() throws IOException, JSONException {
+    int preloadLimit = 1;
+    Queue<Post> preload = new LinkedList<>();
 
+    public Reddit() throws IOException, JSONException, InterruptedException {
+        fillPreload();
     }
 
-    private ArrayList<JSONObject> getImagePosts(JSONObject jsonObject) throws JSONException {
-        ArrayList<JSONObject> imagePosts = new ArrayList<>();
+    public Post getPost() throws JSONException, InterruptedException {
+        if(!preload.isEmpty()){
+            Log.i(TAG, "Preload");
+            Post tmp = preload.poll();
+            fillPreload();
+           return tmp;
+        }else{
+            return getRandomImagePost();
+        }
+    }
+
+    private ArrayList<Post> getImagePostList(JSONObject jsonObject) throws JSONException {
+        ArrayList<Post> imagePosts = new ArrayList<>();
 
         JSONArray children = jsonObject.getJSONObject("data").getJSONArray("children");
 
@@ -52,37 +70,32 @@ public class Reddit {
             if (postData.has("url")) {
                 String imageUrl = postData.getString("url");
                 if (imageUrl.endsWith("jpg") || imageUrl.endsWith("png") || imageUrl.endsWith("jpeg")) {
-                    Log.i(TAG, "Reddit: " + imageUrl);
-                    imagePosts.add(postData);
+//                    Log.i(TAG, "Reddit: " + imageUrl);
+                    imagePosts.add(new Post(postData));
                 }
             }
         }
         return imagePosts;
     }
 
-    public ArrayList<JSONObject> getImagePosts() {
-        if(ready){
-            return imagePosts;
-        }
-        return null;
-    }
-
-    public JSONObject getRandomImagePost() throws JSONException {
+    public Post getRandomImagePost() throws JSONException, InterruptedException {
         setRandomReddit();
-        url = getRedditUrl(selectedReddit);
+        url = getRedditLink(selectedReddit);
 
         JSONObject jsonObject = fetchUrl(url);
 
-        imagePosts = getImagePosts(jsonObject);
-
-        if(ready){
-            int random = new Random().nextInt(imagePosts.size()-1);
-            return imagePosts.get(random);
+        while(jsonObject == null){
+            wait(1);
         }
-        return null;
+
+        imagePosts = getImagePostList(jsonObject);
+
+
+        int random = new Random().nextInt(imagePosts.size() - 1);
+        return imagePosts.get(random);
     }
 
-    public String  getRedditUrl(String reddit){
+    public String getRedditLink(String reddit){
         return "https://www.reddit.com/r/"+ reddit +"/hot.json?limit=50";
     }
 
@@ -92,7 +105,10 @@ public class Reddit {
     }
 
     private JSONObject fetchUrl(String url) throws JSONException {
-        ready = false;
+        if(loadedJsons.containsKey(url)){
+            Log.i(TAG, "Json already fetched");
+            return loadedJsons.get(url);
+        }
         CompletableFuture<String > future = CompletableFuture.supplyAsync(() -> {
             try {
                 return  new FetchCallable(url).call();
@@ -110,18 +126,36 @@ public class Reddit {
             return null;
         }).thenRun(() -> {
             executorService.shutdown();
-            ready = true;
             Log.i(TAG, "future closed");
         });
 
         future.join();
-        return new JSONObject(jsonString.get());
+        if(jsonString.get() == null){
+            Log.i(TAG, "error");
+        }
+        JSONObject jsonObject = new JSONObject(jsonString.get());
+        loadedJsons.put(url, jsonObject);
+        return jsonObject;
     }
+
+    private void fillPreload() throws JSONException, InterruptedException {
+        while(preload.size() < preloadLimit){
+            Post post = getRandomImagePost();
+            Picasso.get()
+                    .load(post.getUrl())
+                    .fetch();
+            preload.add(post);
+        }
+
+    }
+
+
 
     public String getSelectedReddit() {
         return selectedReddit;
     }
 }
+
 
 
 class FetchCallable implements Callable<String >{
@@ -142,7 +176,7 @@ class FetchCallable implements Callable<String >{
                 InputStream in = new BufferedInputStream(urlConnection.getInputStream());
                 answer = readAll(in);
                 Log.d(TAG, "fetchJson: "+answer);
-                Log.i(TAG, "lenght: "+answer.length());
+//                Log.i(TAG, "lenght: "+answer.length());
             }finally {
                 urlConnection.disconnect();
             }
@@ -163,3 +197,41 @@ class FetchCallable implements Callable<String >{
         return result.toString();
     }
 }
+
+class Post {
+    String TAG = "tyhmchan";
+    String url;
+    String desc;
+    String author;
+    String title;
+    String reddit;
+
+    public Post(JSONObject obj) throws JSONException {
+        this.title = obj.getString("title");
+        this.desc = obj.getString("selftext");
+        this.url = obj.getString("url");
+        this.author = obj.getString("author");
+        this.reddit = obj.getString("subreddit");
+    }
+
+    public String getUrl() {
+        return url;
+    }
+
+    public String getDesc() {
+        return desc;
+    }
+
+    public String getAuthor() {
+        return author;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public String getReddit() {
+        return reddit;
+    }
+}
+
